@@ -3,15 +3,14 @@
 folderName=$1
 owner=$2
 group=$3
-permissions=$4
-recursive=$5
+recursive=$4
 
 if [ "$#" -lt 4 ]; then
-    echo "Usage: $0 directory owner group numeric-permissions recursive"
+    echo "Usage: $0 directory owner group recursive"
     exit 1
 fi
 
-echo $recursive
+
 if [[ "$recursive" != "1" ]] && [["$recursive" != "2"]]; then
     recursive="1";
 fi
@@ -23,7 +22,8 @@ if [ -z $normName ]; then
     exit 1;
 fi;
 
-echo "Applying gpermissions"
+echo "Applying ownership"
+
 
 if [ "$recursive" == "1" ]; then
     flag="-R"
@@ -33,6 +33,6 @@ fi
 
 
 chown $flag "${owner}:${group}" "$normName"
-chmod "$permissions" "$normName"
+"
 
-echo "Done applying permissions"
+echo "Done applying ownership"

@@ -1,21 +1,91 @@
 #!/bin/bash
 
-#Prepare variables
+libsDir="$(dirname "${BASH_SOURCE[0]}")/libs"
+source "${libsDir}/dir-make.sh"
+source "${libsDir}/user-make.sh"
+source "${libsDir}/extract-tgz.sh"
+
+# ---- Prepare variables (with defaults + validation) ----
 domain=$1
-skipExistingUser=$2
+skipExistingUser="${2:-0}"
+skipExistingDirectory="${3:-0}"
+tgzBackup="${4:-}"
 
-sitePath="/var/www";
-
-
-if [ -z $domain ]; then
-    echo "Usage makesite.sh sitename"
+if [ -z "$domain" ]; then
+    echo "Usage: $0 sitename [skipExistingUser] [skipExistingDirectory] [tgzBackup]"
     exit 1
 fi
 
+case "$skipExistingUser" in
+    0|1) ;;
+    *) echo "skipExistingUser must be 0 or 1 (got '$skipExistingUser')" >&2; exit 1 ;;
+esac
+case "$skipExistingDirectory" in
+    0|1) ;;
+    *) echo "skipExistingDirectory must be 0 or 1 (got '$skipExistingDirectory')" >&2; exit 1 ;;
+esac
+
+
+destRoot="/srv"
 noTLD="${domain%.*}"
+normName="${noTLD//./_}"
+normName="${normName//[^a-zA-Z0-9_]/}"
 
-./user-make.sh $noTLD $skipExistingUser
+if [ -z "$normName" ]; then
+    echo "Special characters are replaced with empty string and dots with underscore" >&2
+    echo "skipExisting=0 will exit with error if the directory already exists" >&2
+    exit 1
+fi
 
+appUser="${normName}_app"
+processUser="${normName}_process"
+deployUser="${normName}_deploy"
+toCreateUsers=("$appUser" "$processUser" "$deployUser")
+# ---- Create users ----
+users=()
+for user in "${toCreateUsers[@]}"; do
+    if ! name=$(create_user "$user" "$skipExistingUser"); then
+        echo "Failed to create user: $user" >&2
+        exit 1
+    fi
+    users+=("$name")
+done
+echo "Created user: ${users[*]}"
 
+# ---- Create directories (with hard failure checks) ----
+if ! newDir=$(create_directory "$normName" "$skipExistingDirectory"); then
+    echo "Failed to create directory: $normName" >&2
+    exit 1
+fi
+if [ -z "$newDir" ] || [ ! -d "$newDir" ]; then
+    echo "create_directory returned invalid path: '$newDir'" >&2
+    exit 1
+fi
 
+if ! newWebDir=$(create_directory "${normName}/web" "$skipExistingDirectory"); then
+    echo "Failed to create web directory: ${newDir}/web" >&2
+    exit 1
+fi
+if [ -z "$newWebDir" ] || [ ! -d "$newWebDir" ]; then
+    echo "create_directory returned invalid web path: '$newWebDir'" >&2
+    exit 1
+fi
 
+echo "Created directory: $newDir"
+
+# ---- Permissions ----
+chown "${deployUser}:root" "$newDir"
+chmod 700 "$newDir"
+chown "${deployUser}:${appUser}" "$newWebDir"
+chmod 750 "$newWebDir"
+echo "Start extraction $tgzBackup"
+# ---- Extract backup (only if provided) ----
+
+if [ -n "$tgzBackup" ]; then
+    echo "Start extraction $tgzBackup"
+    if ! extract_tgz "$tgzBackup" "$newWebDir"; then
+        echo "Extraction failed: $tgzBackup -> $newWebDir" >&2
+        exit 1
+    fi
+    echo "Extraction OK"
+fi
