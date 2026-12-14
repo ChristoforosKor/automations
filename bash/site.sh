@@ -72,12 +72,15 @@ if [ -z "$newWebDir" ] || [ ! -d "$newWebDir" ]; then
 fi
 
 echo "Created directory: $newDir"
-
 # ---- Permissions ----
 chown "${deployUser}:root" "$newDir"
 chmod 700 "$newDir"
+chmod g+s "$newDir"
 chown "${deployUser}:${appUser}" "$newWebDir"
 chmod 750 "$newWebDir"
+chmod g+s "$newWebDir"
+
+
 echo "Start extraction $tgzBackup"
 # ---- Extract backup (only if provided) ----
 
@@ -89,3 +92,5 @@ if [ -n "$tgzBackup" ]; then
     fi
     echo "Extraction OK"
 fi
+
+
