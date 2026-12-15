@@ -4,6 +4,8 @@ libsDir="$(dirname "${BASH_SOURCE[0]}")/libs"
 source "${libsDir}/dir-make.sh"
 source "${libsDir}/user-make.sh"
 source "${libsDir}/extract-tgz.sh"
+source "${libsDir}/permissions-set.sh"
+
 
 # ---- Prepare variables (with defaults + validation) ----
 domain=$1
@@ -26,15 +28,14 @@ case "$skipExistingDirectory" in
 esac
 
 
-destRoot="/srv"
 noTLD="${domain%.*}"
 normName="${noTLD//./_}"
 normName="${normName//[^a-zA-Z0-9_]/}"
 
 if [ -z "$normName" ]; then
-    echo "Special characters are replaced with empty string and dots with underscore" >&2
-    echo "skipExisting=0 will exit with error if the directory already exists" >&2
-    exit 1
+	echo "Domain '$domain' produced an empty normalized name after sanitization" >&2
+	echo "Use a domain containing at least one alphanumeric character" >&2
+	exit 1
 fi
 
 appUser="${normName}_app"
@@ -70,18 +71,8 @@ if [ -z "$newWebDir" ] || [ ! -d "$newWebDir" ]; then
     echo "create_directory returned invalid web path: '$newWebDir'" >&2
     exit 1
 fi
-
 echo "Created directory: $newDir"
-# ---- Permissions ----
-chown "${deployUser}:root" "$newDir"
-chmod 700 "$newDir"
-chmod g+s "$newDir"
-chown "${deployUser}:${appUser}" "$newWebDir"
-chmod 750 "$newWebDir"
-chmod g+s "$newWebDir"
 
-
-echo "Start extraction $tgzBackup"
 # ---- Extract backup (only if provided) ----
 
 if [ -n "$tgzBackup" ]; then
@@ -92,5 +83,16 @@ if [ -n "$tgzBackup" ]; then
     fi
     echo "Extraction OK"
 fi
+
+# ---- Permissions ----
+echo "Setting permissions"
+chown "${deployUser}:root" "$newDir"
+chmod 700 "$newDir"
+
+chown -R "${deployUser}:${appUser}" "$newWebDir"
+chmod g+s "$newWebDir"
+find "$newWebDir" -type d -exec chmod 750 {} +
+find "$newWebDir" -type f -exec chmod 640 {} +
+
 
 
