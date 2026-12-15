@@ -87,7 +87,7 @@ fi
 # ---- Permissions ----
 echo "Setting permissions"
 chown "${deployUser}:root" "$newDir"
-chmod 700 "$newDir"
+chmod 2700 "$newDir"
 
 chown -R "${deployUser}:${appUser}" "$newWebDir"
 chmod g+s "$newWebDir"

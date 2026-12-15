@@ -1,0 +1,55 @@
+We are trying to set up an infrastructure for holding multipe old joomla sites. We an nginx front end that recieves external request and pass them bask to each site. Each site will be set up with a docker for an internal nginx that gets the request from the front end nginx, a docker for php fpm.
+Also on a differente vm will run a mariadb docker that will host all the database needs by each site , each on with it's own user
+
+Decisions
+Architecture
+
+* Two Joomla/PHP sites on one VM in Docker. Each site has its own nginx container and its own php-fpm container.
+* Each site is a separate compose project, in `/opt/stack/site1` and `/opt/stack/site2`. A third project, `/opt/stack/db`, runs one shared MariaDB.
+* Each site has its own pre-created external network (`site1_net`, `site2_net`). Only the `db` container joins both. Each site gets its own database and DB user with grants limited to that database.
+* nginx ports are bound to `127.0.0.1` only (8081 and 8082). A reverse proxy on the host handles TLS and domains.
+
+Identities
+
+* php-fpm runs as `2001:2001` for site 1 and `2002:2002` for site 2. nginx runs as `3001:3001` with `group_add: 2001` for site 1, and `3002:3002` with `group_add: 2002` for site 2.
+* No real users or groups are needed for these IDs, neither on the host nor in the containers, because the kernel only compares numbers. Just check that the numbers aren't already used by a host account.
+
+nginx container
+
+* Image: `nginxinc/nginx-unprivileged`, which listens on port 8080.
+* Runs with `tmpfs` on `/tmp` and `/var/cache/nginx`, so overriding UID 101 doesn't break it.
+* The code is mounted `:ro`, plus `images/` `:ro`.
+* Fallback if it fails to start: `user: "3001:0"`.
+
+php-fpm container
+
+* Custom image (`php:8.3-fpm` plus Joomla extensions).
+* `read_only: true`.
+* The code is mounted `:ro`.
+* It writes only through separate mounts for `images`, `cache`, `administrator/cache`, `logs` and `tmp`, all from `/srv/siteN/data`.
+* Sessions go in a tmpfs.
+
+Host permissions (site 1; site 2 is the same with 2002)
+
+* `/srv/site1`: deploy:root, 700.
+* `/srv/site1/web`: deploy:2001, directories 2750, files 640, with setgid here only.
+* `/srv/site1/data`: owned by 2001:2001. `images` is 2750 (nginx reads it through the group) and the other directories are 2700.
+* umask isn't needed anywhere, because rsync sets explicit modes.
+* Parent directory permissions don't matter for bind mounts. My earlier statement that `/srv/site1` needs group `x` was wrong.
+
+Deploy
+
+* `rsync -rlt --chmod=D2750,F640 ./build/ /srv/site1/web/` (without `-a`, `-o` and `-g`).
+* The empty mount-point directories (`images`, `cache`, `logs`, `tmp`, `administrator/cache`) must exist inside `web/`, and rsync `--delete` must not remove them.
+
+nginx config rules
+
+* In the PHP location, use `try_files $uri =404;`, so php-fpm can't run files that exist only in its writable mounts.
+* Deny `.php` under `/images/`.
+
+Still open
+
+* `configuration.php` must be supplied by the deploy, since the code is read-only.
+* Confirm which directories your Joomla extensions need writable beyond the standard five.
+* Test that nginx starts as UID 3001 and has no permission errors.
+* Decide how the runner and deploy user interact with `docker compose` (not yet discussed).

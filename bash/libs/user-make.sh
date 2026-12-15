@@ -7,18 +7,21 @@ user_exists () {
 
 create_user () {
     local name="$1"
-    local skipExisting="$2"
+    local skip_existing="$2"
 
-    if [[ "$skipExisting" == "0" ]] && user_exists "$name"; then
-        echo "User $name already exists. Skipping user creation" >&2
-        return 2
+    if user_exists "$name"; then
+        if  [[ "$skip_existing" == "1" ]]; then
+            echo "User $name already exists. Skipping user creation" >&2
+        else
+            echo "User $name already exists. Exiting" >&2;
+            return 1
+        fi
+    else
+        if ! useradd --system --user-group --shell /usr/sbin/nologin --no-create-home "$name"; then
+            echo "Failed to create user $name" >&2
+            return 1
+        fi
     fi
-
-    if ! useradd --system --user-group --shell /usr/sbin/nologin --no-create-home "$name"; then
-        echo "Failed to create user $name" >&2
-        return 1
-    fi
-
-    echo "$name"          # stdout = the created user's name
+    echo "$name"      
     return 0
 }
