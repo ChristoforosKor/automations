@@ -1,0 +1,59 @@
+# Repository guide for coding agents
+
+This file is the canonical repository-wide guide for automated and human
+contributors. Read it before changing code. Tool-specific instruction files
+must point here instead of maintaining duplicate guidance.
+
+## Project purpose
+
+This repository contains Bash scripts for provisioning per-site Linux accounts,
+directories, ownership, permissions, and Joomla writable-directory ACLs. The
+intended deployment architecture and security decisions are documented in
+[`docs/architecture.md`](docs/architecture.md). Script usage and operational
+requirements are in [`docs/operations.md`](docs/operations.md).
+
+## Working rules
+
+- Keep changes focused and preserve existing shell conventions.
+- Treat the architecture document as the canonical record of accepted design
+  decisions. Update it when implementation or decisions change.
+- Do not infer implemented infrastructure from design notes: this repository
+  currently contains no Docker Compose files, container images, nginx
+  configuration, database provisioning, or CI deployment workflow.
+- Treat site provisioning and permission changes as privileged operations.
+  Never run `bash/tests/reset.sh` casually: it deletes `/srv/test` and calls
+  `userdel` for test accounts.
+- Only use trusted backup archives with the current extractor. It calls
+  `tar -xzf` directly and does not validate archive paths.
+- Joomla 3.10 and PHP 7.4 are legacy, unsupported versions. Do not describe the
+  planned deployment as safely supported for public production use.
+- Do not add a writable directory or grant PHP-FPM broader write access unless
+  the architecture is explicitly revised.
+- Do not commit credentials, private keys, live site data, or backup archives.
+
+## Validation
+
+For Bash changes, run syntax checks on changed scripts, for example:
+
+```sh
+bash -n bash/site.sh bash/libs/permissions-set.sh
+git diff --check
+```
+
+The repository does not currently have an automated test framework. Do not run
+the destructive reset script as a substitute for tests. For permission-helper
+changes, prefer isolated temporary-directory tests with mocked privileged
+commands; do not modify real `/srv` site data.
+
+## Repository map
+
+- `bash/site.sh`: site account and directory provisioning entry point.
+- `bash/libs/`: sourced helpers for account creation, directory creation,
+  archive extraction, and ownership/permissions/ACL setup.
+- `bash/tests/reset.sh`: destructive manual cleanup helper, not a safe test
+  runner.
+- `docs/architecture.md`: canonical intended design and security boundaries.
+- `docs/operations.md`: current script behavior, invocation, and host
+  prerequisites.
+- `bash/docs/analisys.txt`: legacy path retained as a pointer to the canonical
+  documentation.

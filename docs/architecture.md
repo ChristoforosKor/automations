@@ -1,0 +1,102 @@
+# Architecture and security decisions
+
+This document is the canonical description of the intended site-hosting
+architecture. It records decisions, not a claim that every component is
+implemented in this repository.
+
+## Purpose and topology
+
+- Host multiple legacy Joomla sites, with one internal nginx container and one
+  PHP-FPM container per site.
+- A host reverse proxy terminates TLS and routes domains to each site's
+  internal nginx listener.
+- Each site has its own Docker Compose project (for example
+  `/opt/stack/site1`); a separate project hosts the shared MariaDB container.
+- Each site gets its own database and database user, with that user granted
+  access only to its own database.
+- Site nginx ports bind to loopback only. The reverse proxy is the public
+  entry point.
+- The shared database container joins each site's private external network;
+  other site containers do not join one another's networks.
+
+## Service identities
+
+The provisioning script derives a site prefix from the supplied domain and
+creates these system users, each with a same-name primary group:
+
+- `<site>_app`: PHP-FPM process user.
+- `<site>_site`: nginx process user and group used for read access to the
+  Joomla tree.
+- `<site>_deploy`: GitHub self-hosted runner/deployment user.
+
+Host-assigned numeric IDs must match the corresponding container process IDs
+for bind-mount permission checks. The script adds `<site>_app` to the
+supplementary `<site>_site` group. Docker does not automatically pass host
+supplementary group membership into a container, so the PHP-FPM service must
+also configure `group_add` with the numeric GID of `<site>_site`.
+
+## Joomla files and permissions
+
+The Joomla directory tree stays in its original layout under
+`/srv/<site>/web`; writable paths are not relocated to a separate data tree.
+
+- `/srv/<site>` is owned by `<site>_deploy:root`, mode `0700`.
+- `/srv/<site>/web` is recursively owned by
+  `<site>_deploy:<site>_site`.
+- Directories under `web` have mode `2750`; files have mode `0640`. Setgid on
+  directories causes new entries to inherit the nginx-readable group.
+- PHP-FPM can read the application tree through its supplementary site group.
+- The app user gets write access only to `images`, `cache`,
+  `administrator/cache`, and `logs`.
+- POSIX ACLs grant the app user `rwx` on `images`; under `cache`,
+  `administrator/cache`, and `logs`, they grant `rwx` on directories and `rw`
+  on files, with default ACLs on directories for newly created content.
+- nginx mounts the Joomla tree read-only. PHP-FPM mounts it read-write, but
+  host ownership, modes, and ACLs restrict its write access.
+- The host needs ACL support and the `setfacl` utility.
+
+The deploy process uses explicit modes, such as
+`rsync -rlt --chmod=D2750,F640`, and must reapply ownership, modes, and ACLs
+after deployment. File synchronization can alter ACL masks.
+
+## Container boundaries
+
+- nginx uses an unprivileged nginx image, listens on an unprivileged internal
+  port, and mounts the Joomla tree read-only.
+- PHP-FPM is intended to run as the app identity with a read-only container
+  root filesystem. Any required runtime state, such as sessions, must use
+  explicitly configured writable temporary storage.
+- nginx must not be able to write to Joomla content.
+- In the nginx PHP location, use `try_files $uri =404;` so PHP-FPM is not asked
+  to execute a script that exists only in a writable location.
+- Deny PHP execution under `/images/`.
+
+## Joomla and PHP lifecycle
+
+The current target is Joomla 3.10 with PHP 7.4-FPM. Both are unsupported
+legacy versions and do not receive normal upstream security fixes. This target
+must not be represented as a currently supported or inherently safe public
+production stack. A supported upgrade path is required for public exposure.
+
+Installing Joomla extensions through the Joomla UI is forbidden. Extension
+changes must be reviewed and delivered through code deployment. Keep PHP
+write access limited to the approved Joomla directories.
+
+## Implementation status and open items
+
+This repository currently implements account/directory provisioning,
+permissions, ACLs, and optional backup extraction. It does not contain the
+Compose projects, Dockerfiles, reverse-proxy configuration, database setup,
+or deployment workflow described above.
+
+Still to decide or verify:
+
+- Supply `configuration.php` through the deployment process and protect any
+  database credentials it contains.
+- Verify Joomla 3.10 compatibility with the chosen PHP 7.4 image and required
+  extensions, understanding both versions are unsupported.
+- Define and test actual container UID/GID and `group_add` configuration.
+- Verify nginx and PHP-FPM access using the real container identities.
+- Define database backup, restore, and credential-rotation procedures.
+- Before accepting backup archives from an untrusted source, replace or harden
+  the current direct `tar` extraction behavior.

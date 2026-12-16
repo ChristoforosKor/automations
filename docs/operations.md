@@ -1,0 +1,89 @@
+# Provisioning and operations
+
+## Requirements
+
+Provisioning changes host accounts, ownership, modes, and ACLs. Run it with
+appropriate administrative privileges on the intended site host.
+
+Required host tools include Bash, `useradd`, `usermod`, `id`, `mkdir`, `chown`,
+`chmod`, `find`, `tar`, and `setfacl`. Install the operating system's ACL
+package before provisioning. The script does not install host packages.
+
+## Provision a site
+
+From the repository root:
+
+```sh
+sudo bash bash/site.sh example.com
+```
+
+Arguments:
+
+```text
+bash/site.sh <domain> [skipExistingUser=0|1] [skipExistingDirectory=0|1] [tgzBackup]
+```
+
+- `domain` is required. The script removes the final dot-separated suffix,
+  converts remaining dots to underscores, and removes characters other than
+  ASCII letters, digits, and underscores. For `example.com`, the prefix is
+  `example`.
+- `skipExistingUser` defaults to `0`. Set it to `1` to reuse existing service
+  accounts. The app user is still added to the site user's supplementary
+  group.
+- `skipExistingDirectory` defaults to `0`. Set it to `1` to allow existing
+  directories. This is useful to rerun provisioning and reapply permissions.
+- `tgzBackup` is optional. A bare filename is resolved under `/tmp`; a path
+  containing `/` is used as provided. Only use trusted archives: extraction
+  currently invokes `tar -xzf` without validating archive member paths.
+
+For example, to rerun setup and reapply permissions for an existing site:
+
+```sh
+sudo bash bash/site.sh example.com 1 1
+```
+
+## Resulting paths and accounts
+
+For `example.com`, the script creates or reuses:
+
+```text
+/srv/example/
+└── web/
+```
+
+It also ensures `images`, `cache`, `administrator/cache`, and `logs` exist
+under `web`, without moving Joomla's directory structure.
+
+The service accounts are `example_app`, `example_site`, and `example_deploy`.
+The app account is added to the site account's supplementary group. The PHP
+container must separately receive the numeric site-group GID with Docker
+`group_add`; host supplementary groups are not inherited automatically.
+
+The script applies ownership, modes, and ACLs as described in
+[`architecture.md`](architecture.md). `setfacl` errors are fatal.
+
+## Deployment notes
+
+- Deploy as the configured runner/deploy identity and retain explicit
+  directory/file modes, for example:
+
+  ```sh
+  rsync -rlt --chmod=D2750,F640 ./build/ /srv/example/web/
+  ```
+
+- Do not use rsync options that preserve source ownership or groups.
+- Reapply the provisioning permissions step after deployment. Rsync updates
+  can change ACL masks.
+- Provide `configuration.php` through the deployment process; do not commit
+  production secrets.
+- Extension installation through the Joomla administrator UI is forbidden.
+
+## Verification and safety
+
+For code changes, consult [`../AGENTS.md`](../AGENTS.md) for repository
+validation guidance.
+
+The file `bash/tests/reset.sh` is a destructive manual cleanup script: it
+deletes `/srv/test` and removes named test accounts. Do not run it unless those
+exact resources are confirmed disposable and the operation is explicitly
+intended.
