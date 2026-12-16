@@ -28,7 +28,7 @@ creates these system users, each with a same-name primary group:
 - `<site>_app`: PHP-FPM process user.
 - `<site>_site`: nginx process user and group used for read access to the
   Joomla tree.
-- `<site>_deploy`: GitHub self-hosted runner/deployment user.
+- `<site>_deploy`: provider-neutral self-hosted runner/deployment user.
 
 Host-assigned numeric IDs must match the corresponding container process IDs
 for bind-mount permission checks. The script adds `<site>_app` to the
@@ -59,6 +59,25 @@ The Joomla directory tree stays in its original layout under
 The deploy process uses explicit modes, such as
 `rsync -rlt --chmod=D2750,F640`, and must reapply ownership, modes, and ACLs
 after deployment. File synchronization can alter ACL masks.
+
+## Self-hosted runners
+
+- GitHub Actions and Bitbucket Pipelines are supported through self-hosted
+  runners only. Each provider has its own configuration; application settings
+  such as the deployment root, runner identity, and persistent state root are
+  shared.
+- Each enabled provider runs in its own Docker container as the site's
+  `<site>_deploy` UID/GID. Only that site's Joomla tree and provider state
+  directory are mounted writable.
+- Runner containers do not receive the host Docker socket, privileged mode, or
+  Linux capabilities. GitHub jobs run on the runner. Bitbucket uses its Linux
+  Shell runtime; Docker-based pipeline steps are not supported by this
+  isolation model.
+- Registration credentials are supplied at runtime, not stored in checked-in
+  configuration. Runner state is persisted in a root-managed host directory.
+- Runner images are built from provider-distributed runner packages with
+  version/checksum pinning. Docker daemon setup remains the responsibility of
+  the preceding site setup step.
 
 ## Container boundaries
 
@@ -96,9 +115,10 @@ write access limited to the approved Joomla directories.
 
 This repository implements account/directory provisioning, permissions,
 ACLs, optional backup extraction, Docker daemon setup for Ubuntu/Debian, a
-shared PHP-FPM image, and one isolated PHP-FPM container per site. It does not
-contain Compose projects, nginx containers or reverse-proxy configuration,
-database setup, or a deployment workflow.
+shared PHP-FPM image, one isolated PHP-FPM container per site, and optional
+GitHub/Bitbucket self-hosted runner containers. It does not contain Compose
+projects, nginx containers or reverse-proxy configuration, database setup, or
+provider workflow definitions.
 
 Still to decide or verify:
 

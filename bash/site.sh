@@ -3,6 +3,7 @@
 scriptDir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 libsDir="${scriptDir}/libs"
 dockerDir="${scriptDir}/docker"
+runnerDir="${scriptDir}/runners"
 source "${libsDir}/dir-make.sh"
 source "${libsDir}/user-make.sh"
 source "${libsDir}/extract-tgz.sh"
@@ -126,5 +127,17 @@ if ! bash "${dockerDir}/run-php-container.sh" \
     "${normName}_php74" "$newWebDir" "$appUid" "$appGid" "$siteGid" "${normName}_private"; then
     echo "Failed to start PHP-FPM container for $normName" >&2
     exit 1
+fi
+
+# ---- Start configured self-hosted runners, if present ----
+runnerConfigDir="${RUNNER_CONFIG_ROOT:-/etc/automations/runners}/${normName}"
+if [[ -f "${runnerConfigDir}/app.conf" ]]; then
+    deployUid="$(id -u "$deployUser")" || { echo "Failed to read UID for $deployUser" >&2; exit 1; }
+    deployGid="$(id -g "$deployUser")" || { echo "Failed to read GID for $deployUser" >&2; exit 1; }
+    if ! bash "${runnerDir}/run-configured.sh" \
+        "$normName" "$newWebDir" "$deployUid" "$deployGid" "$runnerConfigDir"; then
+        echo "Failed to start configured runners for $normName" >&2
+        exit 1
+    fi
 fi
 
