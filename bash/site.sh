@@ -39,9 +39,9 @@ if [ -z "$normName" ]; then
 fi
 
 appUser="${normName}_app"
-processUser="${normName}_process"
+siteUser="${normName}_site"
 deployUser="${normName}_deploy"
-toCreateUsers=("$appUser" "$processUser" "$deployUser")
+toCreateUsers=("$appUser" "$siteUser" "$deployUser")
 # ---- Create users ----
 users=()
 for user in "${toCreateUsers[@]}"; do
@@ -73,20 +73,6 @@ if [ -z "$newWebDir" ] || [ ! -d "$newWebDir" ]; then
 fi
 echo "Created directory: $newDir"
 
-# ---- Create writable data and mount-point directories ----
-newDataDir="${newDir}/data"
-if ! mkdir -p "$newDataDir"; then
-    echo "Failed to create data directory: $newDataDir" >&2
-    exit 1
-fi
-
-for relativePath in images cache administrator/cache logs tmp; do
-    if ! mkdir -p "${newWebDir}/${relativePath}" "${newDataDir}/${relativePath}"; then
-        echo "Failed to create writable directory: $relativePath" >&2
-        exit 1
-    fi
-done
-
 # ---- Extract backup (only if provided) ----
 
 if [ -n "$tgzBackup" ]; then
@@ -98,9 +84,17 @@ if [ -n "$tgzBackup" ]; then
     echo "Extraction OK"
 fi
 
+# ---- Ensure Joomla writable directories exist in their original locations ----
+for relativePath in images cache administrator/cache logs; do
+    if ! mkdir -p "${newWebDir}/${relativePath}"; then
+        echo "Failed to create Joomla directory: ${newWebDir}/${relativePath}" >&2
+        exit 1
+    fi
+done
+
 # ---- Permissions ----
 echo "Setting permissions"
-if ! set_site_permissions "$newDir" "$newWebDir" "$newDataDir" "$deployUser" "$appUser"; then
+if ! set_site_permissions "$newDir" "$newWebDir" "$deployUser" "$siteUser" "$appUser"; then
     echo "Failed to set permissions for $newDir" >&2
     exit 1
 fi

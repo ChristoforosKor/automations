@@ -11,36 +11,37 @@ Architecture
 
 Identities
 
-* Each site has host system users named `<site>_app`, `<site>_process` and `<site>_deploy`; the setup script derives `<site>` from the domain and creates a same-name primary group for each user. The host assigns their UIDs/GIDs. The app user owns Joomla's writable data, and the deploy user owns the site code. The process user's role remains to be defined.
-* php-fpm runs as the app identity for that site. Its container account must use the UID/GID assigned to the host app user so bind-mount permissions match. nginx runs as its unprivileged image user and receives the app user's group as a supplementary group to read the code and images. Resolve these IDs from the host accounts rather than hard-coding numeric IDs.
+* Each site has host system users named `<site>_app`, `<site>_site` and `<site>_deploy`; the setup script derives `<site>` from the domain and creates a same-name primary group for each user. The host assigns their UIDs/GIDs.
+* `<site>_app` is the PHP-FPM user, `<site>_site` is the nginx user, and `<site>_deploy` is the GitHub self-hosted runner user. Their container identities must use the corresponding host UID/GID values so bind-mount permissions match.
+* The Joomla tree is deployed unchanged; there are no separate writable data directories or relocated mount points. Joomla's app user gets write access only to `images`, `cache`, `administrator/cache` and `logs`. POSIX ACLs grant that access while the nginx user retains read-only access. The host must have the `acl` package (`setfacl`).
 
 nginx container
 
 * Image: `nginxinc/nginx-unprivileged`, which listens on port 8080.
-* Runs with `tmpfs` on `/tmp` and `/var/cache/nginx`, so overriding UID 101 doesn't break it.
-* The code is mounted `:ro`, plus `images/` `:ro`.
-* Fallback if it fails to start: `user: "3001:0"`.
+* Runs as the site's nginx identity with `tmpfs` on `/tmp` and `/var/cache/nginx`.
+* The Joomla tree is mounted `:ro`.
 
 php-fpm container
 
-* Custom image (`php:8.3-fpm` plus Joomla extensions).
+* Custom image based on `php:7.4-fpm`, with Joomla 3.10 and its required PHP extensions.
 * `read_only: true`.
-* The code is mounted `:ro`.
-* It writes only through separate mounts for `images`, `cache`, `administrator/cache`, `logs` and `tmp`, all from `/srv/siteN/data`.
+* The Joomla tree is mounted read-write, but host permissions/ACLs allow the app user to write only to `images`, `cache`, `administrator/cache` and `logs`.
+* Joomla extension installation through the Joomla UI is forbidden. Extension changes must be delivered through code deployment.
 * Sessions go in a tmpfs.
 
 Host permissions (site 1; use the corresponding service account names for each site)
 
 * `/srv/site1`: `<site>_deploy:root`, 700.
-* `/srv/site1/web`: `<site>_deploy:<site>_app`, directories 2750, files 640. Setgid applies to web directories so new content inherits the app group.
-* `/srv/site1/data`: owned by `<site>_app:<site>_app`, 2700. `images` is 2750 (nginx reads it through the app group); `cache`, `administrator/cache`, `logs` and `tmp` are 2700.
-* umask isn't needed anywhere, because rsync sets explicit modes.
+* `/srv/site1/web`: `<site>_deploy:<site>_site`, directories 2750, files 640. Setgid applies to web directories so new content inherits the nginx-readable group.
+* ACLs grant `<site>_app` `rwx` on `images`; `rwx` on directories and `rw` on files throughout `cache`, `administrator/cache` and `logs`. Default ACLs on those directories ensure newly created content remains writable by the app user. The nginx user has no write access.
+* umask isn't needed anywhere, because rsync sets explicit modes and ACLs are applied by the setup script.
 * Parent directory permissions don't matter for bind mounts. My earlier statement that `/srv/site1` needs group `x` was wrong.
 
 Deploy
 
 * `rsync -rlt --chmod=D2750,F640 ./build/ /srv/site1/web/` (without `-a`, `-o` and `-g`).
-* The empty mount-point directories (`images`, `cache`, `logs`, `tmp`, `administrator/cache`) must exist inside `web/`, and rsync `--delete` must not remove them.
+* Keep Joomla's existing directory structure unchanged, including `images`, `cache`, `administrator/cache` and `logs`.
+* Reapply ownership, modes and ACLs after each deployment with the privileged setup/permissions step; rsync's explicit modes can change ACL masks on files it updates. The setup script's permission pass can be rerun with existing users/directories skipped: `sudo bash/site.sh example.com 1 1`.
 
 nginx config rules
 
@@ -49,7 +50,5 @@ nginx config rules
 
 Still open
 
-* `configuration.php` must be supplied by the deploy, since the code is read-only.
-* Confirm which directories your Joomla extensions need writable beyond the standard five.
-* Test that nginx starts as UID 3001 and has no permission errors.
-* Decide how the runner and deploy user interact with `docker compose` (not yet discussed).
+* `configuration.php` must be supplied by the deploy.
+* Confirm that the Joomla 3.10 site runs correctly on the selected PHP 7.4-FPM image.
