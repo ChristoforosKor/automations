@@ -7,8 +7,9 @@ must point here instead of maintaining duplicate guidance.
 ## Project purpose
 
 This repository contains Bash scripts for provisioning per-site Linux accounts,
-directories, ownership, permissions, and Joomla writable-directory ACLs. The
-intended deployment architecture and security decisions are documented in
+directories, ownership, permissions, Joomla writable-directory ACLs, and
+per-site PHP-FPM containers. The intended deployment architecture and security
+decisions are documented in
 [`docs/architecture.md`](docs/architecture.md). Script usage and operational
 requirements are in [`docs/operations.md`](docs/operations.md).
 
@@ -18,8 +19,8 @@ requirements are in [`docs/operations.md`](docs/operations.md).
 - Treat the architecture document as the canonical record of accepted design
   decisions. Update it when implementation or decisions change.
 - Do not infer implemented infrastructure from design notes: this repository
-  currently contains no Docker Compose files, container images, nginx
-  configuration, database provisioning, or CI deployment workflow.
+  has PHP-FPM image build and container lifecycle scripts, but no Docker Compose
+  files, nginx configuration, database provisioning, or CI deployment workflow.
 - Treat site provisioning and permission changes as privileged operations.
   Never run `bash/tests/reset.sh` casually: it deletes `/srv/test` and calls
   `userdel` for test accounts.
@@ -50,6 +51,9 @@ commands; do not modify real `/srv` site data.
 - `bash/site.sh`: site account and directory provisioning entry point.
 - `bash/libs/`: sourced helpers for account creation, directory creation,
   archive extraction, and ownership/permissions/ACL setup.
+- `bash/docker/`: Docker daemon, shared PHP image, and per-site container
+  scripts orchestrated by `site.sh`.
+- `docker/php74/`: PHP 7.4-FPM image definition and Joomla PHP configuration.
 - `bash/tests/reset.sh`: destructive manual cleanup helper, not a safe test
   runner.
 - `docs/architecture.md`: canonical intended design and security boundaries.

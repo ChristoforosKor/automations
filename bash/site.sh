@@ -1,6 +1,8 @@
 #!/bin/bash
 
-libsDir="$(dirname "${BASH_SOURCE[0]}")/libs"
+scriptDir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+libsDir="${scriptDir}/libs"
+dockerDir="${scriptDir}/docker"
 source "${libsDir}/dir-make.sh"
 source "${libsDir}/user-make.sh"
 source "${libsDir}/extract-tgz.sh"
@@ -42,6 +44,17 @@ appUser="${normName}_app"
 siteUser="${normName}_site"
 deployUser="${normName}_deploy"
 toCreateUsers=("$appUser" "$siteUser" "$deployUser")
+
+# ---- Ensure the shared PHP-FPM image is available ----
+if ! bash "${dockerDir}/install-docker.sh"; then
+    echo "Failed to install or start Docker" >&2
+    exit 1
+fi
+if ! bash "${dockerDir}/build-php-image.sh"; then
+    echo "Failed to build the Joomla PHP-FPM image" >&2
+    exit 1
+fi
+
 # ---- Create users ----
 users=()
 for user in "${toCreateUsers[@]}"; do
@@ -102,6 +115,16 @@ done
 echo "Setting permissions"
 if ! set_site_permissions "$newDir" "$newWebDir" "$deployUser" "$siteUser" "$appUser"; then
     echo "Failed to set permissions for $newDir" >&2
+    exit 1
+fi
+
+# ---- Start this site's isolated PHP-FPM container ----
+appUid="$(id -u "$appUser")" || { echo "Failed to read UID for $appUser" >&2; exit 1; }
+appGid="$(id -g "$appUser")" || { echo "Failed to read GID for $appUser" >&2; exit 1; }
+siteGid="$(id -g "$siteUser")" || { echo "Failed to read GID for $siteUser" >&2; exit 1; }
+if ! bash "${dockerDir}/run-php-container.sh" \
+    "${normName}_php74" "$newWebDir" "$appUid" "$appGid" "$siteGid" "${normName}_private"; then
+    echo "Failed to start PHP-FPM container for $normName" >&2
     exit 1
 fi
 
