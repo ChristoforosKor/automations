@@ -13,6 +13,7 @@ Identities
 
 * Each site has host system users named `<site>_app`, `<site>_site` and `<site>_deploy`; the setup script derives `<site>` from the domain and creates a same-name primary group for each user. The host assigns their UIDs/GIDs.
 * `<site>_app` is the PHP-FPM user, `<site>_site` is the nginx user, and `<site>_deploy` is the GitHub self-hosted runner user. Their container identities must use the corresponding host UID/GID values so bind-mount permissions match.
+* The setup script adds `<site>_app` to the supplementary `<site>_site` group. The PHP-FPM container must also be configured with `group_add` using the host `<site>_site` group's numeric GID; host group membership is not automatically inherited by a Docker process.
 * The Joomla tree is deployed unchanged; there are no separate writable data directories or relocated mount points. Joomla's app user gets write access only to `images`, `cache`, `administrator/cache` and `logs`. POSIX ACLs grant that access while the nginx user retains read-only access. The host must have the `acl` package (`setfacl`).
 
 nginx container

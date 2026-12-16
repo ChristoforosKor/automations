@@ -53,6 +53,12 @@ for user in "${toCreateUsers[@]}"; do
 done
 echo "Created user: ${users[*]}"
 
+# ---- Allow PHP-FPM to read the nginx-readable Joomla tree ----
+if ! usermod --append --groups "$siteUser" "$appUser"; then
+    echo "Failed to add $appUser to supplementary group $siteUser" >&2
+    exit 1
+fi
+
 # ---- Create directories (with hard failure checks) ----
 if ! newDir=$(create_directory "$normName" "$skipExistingDirectory"); then
     echo "Failed to create directory: $normName" >&2
