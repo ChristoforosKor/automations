@@ -73,6 +73,20 @@ if [ -z "$newWebDir" ] || [ ! -d "$newWebDir" ]; then
 fi
 echo "Created directory: $newDir"
 
+# ---- Create writable data and mount-point directories ----
+newDataDir="${newDir}/data"
+if ! mkdir -p "$newDataDir"; then
+    echo "Failed to create data directory: $newDataDir" >&2
+    exit 1
+fi
+
+for relativePath in images cache administrator/cache logs tmp; do
+    if ! mkdir -p "${newWebDir}/${relativePath}" "${newDataDir}/${relativePath}"; then
+        echo "Failed to create writable directory: $relativePath" >&2
+        exit 1
+    fi
+done
+
 # ---- Extract backup (only if provided) ----
 
 if [ -n "$tgzBackup" ]; then
@@ -86,13 +100,8 @@ fi
 
 # ---- Permissions ----
 echo "Setting permissions"
-chown "${deployUser}:root" "$newDir"
-chmod 2700 "$newDir"
-
-chown -R "${deployUser}:${appUser}" "$newWebDir"
-chmod g+s "$newWebDir"
-find "$newWebDir" -type d -exec chmod 750 {} +
-find "$newWebDir" -type f -exec chmod 640 {} +
-
-
+if ! set_site_permissions "$newDir" "$newWebDir" "$newDataDir" "$deployUser" "$appUser"; then
+    echo "Failed to set permissions for $newDir" >&2
+    exit 1
+fi
 

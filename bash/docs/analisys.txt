@@ -11,8 +11,8 @@ Architecture
 
 Identities
 
-* php-fpm runs as `2001:2001` for site 1 and `2002:2002` for site 2. nginx runs as `3001:3001` with `group_add: 2001` for site 1, and `3002:3002` with `group_add: 2002` for site 2.
-* No real users or groups are needed for these IDs, neither on the host nor in the containers, because the kernel only compares numbers. Just check that the numbers aren't already used by a host account.
+* Each site has host system users named `<site>_app`, `<site>_process` and `<site>_deploy`; the setup script derives `<site>` from the domain and creates a same-name primary group for each user. The host assigns their UIDs/GIDs. The app user owns Joomla's writable data, and the deploy user owns the site code. The process user's role remains to be defined.
+* php-fpm runs as the app identity for that site. Its container account must use the UID/GID assigned to the host app user so bind-mount permissions match. nginx runs as its unprivileged image user and receives the app user's group as a supplementary group to read the code and images. Resolve these IDs from the host accounts rather than hard-coding numeric IDs.
 
 nginx container
 
@@ -29,11 +29,11 @@ php-fpm container
 * It writes only through separate mounts for `images`, `cache`, `administrator/cache`, `logs` and `tmp`, all from `/srv/siteN/data`.
 * Sessions go in a tmpfs.
 
-Host permissions (site 1; site 2 is the same with 2002)
+Host permissions (site 1; use the corresponding service account names for each site)
 
-* `/srv/site1`: deploy:root, 700.
-* `/srv/site1/web`: deploy:2001, directories 2750, files 640, with setgid here only.
-* `/srv/site1/data`: owned by 2001:2001. `images` is 2750 (nginx reads it through the group) and the other directories are 2700.
+* `/srv/site1`: `<site>_deploy:root`, 700.
+* `/srv/site1/web`: `<site>_deploy:<site>_app`, directories 2750, files 640. Setgid applies to web directories so new content inherits the app group.
+* `/srv/site1/data`: owned by `<site>_app:<site>_app`, 2700. `images` is 2750 (nginx reads it through the app group); `cache`, `administrator/cache`, `logs` and `tmp` are 2700.
 * umask isn't needed anywhere, because rsync sets explicit modes.
 * Parent directory permissions don't matter for bind mounts. My earlier statement that `/srv/site1` needs group `x` was wrong.
 
