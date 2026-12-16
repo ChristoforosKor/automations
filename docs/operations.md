@@ -99,6 +99,63 @@ that can resolve and reach `snapshot.debian.org`.
 The script applies ownership, modes, and ACLs as described in
 [`architecture.md`](architecture.md). `setfacl` errors are fatal.
 
+### Self-hosted runners
+
+Runner provisioning is optional. To enable one or both provider runners,
+create a root-managed directory such as
+`/etc/automations/runners/example/` containing `app.conf` and the provider
+configuration files you want to enable. Files are trusted shell assignments;
+keep them root-owned and not writable by the runner account. Set
+`RUNNER_CONFIG_ROOT` to use a different parent directory.
+
+`app.conf` is shared by both providers:
+
+```bash
+RUNNER_STATE_ROOT=/var/lib/automations/runners
+```
+
+`github.conf` contains the GitHub repository URL and optional runner name and
+labels:
+
+```bash
+GITHUB_REPOSITORY_URL=https://github.com/OWNER/REPOSITORY
+GITHUB_RUNNER_NAME=example-github
+GITHUB_RUNNER_LABELS=self-hosted,linux,x64
+```
+
+Set `GITHUB_RUNNER_TOKEN` in the provisioning process environment for initial
+registration. It is not required after the runner state has been persisted.
+
+`bitbucket.conf` contains the workspace and runner UUIDs, plus the pinned
+runner package version and its verified SHA-256:
+
+```bash
+BITBUCKET_WORKSPACE_UUID='{workspace-uuid}'
+BITBUCKET_RUNNER_UUID='{runner-uuid}'
+BITBUCKET_REPOSITORY_UUID='{repository-uuid}'
+BITBUCKET_RUNNER_VERSION='VERSION'
+BITBUCKET_RUNNER_SHA256='64-character-verified-sha256'
+BITBUCKET_RUNNER_NAME=example-bitbucket
+```
+
+Set `BITBUCKET_OAUTH_CLIENT_ID` and `BITBUCKET_OAUTH_CLIENT_SECRET` in the
+provisioning process environment. Provider configurations are independent;
+only providers with a corresponding `.conf` file are started. Removing a
+provider config removes its managed container on the next provisioning run;
+the persisted state directory is retained. Runner image builds use
+provider-published packages and verify their checksums.
+
+Both runners execute as the site's deploy UID/GID, can write to the site's
+`web` directory, and persist their state under `RUNNER_STATE_ROOT`. The host
+Docker socket is never mounted. GitHub jobs and Bitbucket Linux Shell jobs run
+inside their provider container; Bitbucket Docker-based pipeline steps are not
+available. Use these runners only with trusted repositories: jobs can modify
+the deployed site and inspect processes running under the same runner identity.
+Host Docker administrators can inspect runner container environment variables,
+so keep their access restricted and use provider credentials scoped to the
+runner. Docker daemon setup is still performed only by the earlier site setup
+step. Reprovisioning replaces each configured runner container.
+
 ## Deployment notes
 
 - Deploy as the configured runner/deploy identity and retain explicit
