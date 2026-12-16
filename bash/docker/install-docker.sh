@@ -54,8 +54,22 @@ else
     exit 1
 fi
 
-if ! docker info >/dev/null 2>&1; then
-    echo "Docker daemon did not become available after startup" >&2
-    exit 1
+for attempt in {1..30}; do
+    if docker info >/dev/null 2>&1; then
+        echo "Docker daemon is ready"
+        exit 0
+    fi
+    sleep 1
+done
+
+echo "Docker daemon did not become available after startup" >&2
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl --no-pager --full status docker.service || true
+    if command -v journalctl >/dev/null 2>&1; then
+        journalctl --no-pager -u docker.service -n 50 || true
+    fi
+elif command -v service >/dev/null 2>&1; then
+    service docker status || true
 fi
-echo "Docker daemon is ready"
+docker info
+exit 1

@@ -12,6 +12,17 @@ package before provisioning. Docker setup installs the distribution's
 starts the daemon. Automatic installation supports Ubuntu and Debian only; run
 `site.sh` as root (for example, with `sudo`).
 
+If Docker installation finishes but the daemon check fails, inspect the service
+and its startup log:
+
+```sh
+sudo systemctl --no-pager --full status docker.service
+sudo journalctl --no-pager -u docker.service -n 50
+```
+
+The installer waits up to 30 seconds for Docker to respond and prints these
+diagnostics automatically if startup still fails.
+
 ## Provision a site
 
 From the repository root:
