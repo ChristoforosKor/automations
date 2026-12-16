@@ -10,8 +10,9 @@ implemented in this repository.
   PHP-FPM container per site.
 - A host reverse proxy terminates TLS and routes domains to each site's
   internal nginx listener.
-- Each site has its own Docker Compose project (for example
-  `/opt/stack/site1`); a separate project hosts the shared MariaDB container.
+- Each site has its own private Docker network and PHP-FPM container; a
+  separate project hosts the shared MariaDB container. The reusable PHP-FPM
+  image is shared across sites.
 - Each site gets its own database and database user, with that user granted
   access only to its own database.
 - Site nginx ports bind to loopback only. The reverse proxy is the public
@@ -66,6 +67,10 @@ after deployment. File synchronization can alter ACL masks.
 - PHP-FPM is intended to run as the app identity with a read-only container
   root filesystem. Any required runtime state, such as sessions, must use
   explicitly configured writable temporary storage.
+- The PHP-FPM container uses the host app user's numeric UID/GID and receives
+  the site group's numeric GID as a supplementary container group.
+- The PHP-FPM container joins only its site's private network, publishes no
+  host port, and mounts only that site's Joomla tree as writable content.
 - nginx must not be able to write to Joomla content.
 - In the nginx PHP location, use `try_files $uri =404;` so PHP-FPM is not asked
   to execute a script that exists only in a writable location.
@@ -78,16 +83,22 @@ legacy versions and do not receive normal upstream security fixes. This target
 must not be represented as a currently supported or inherently safe public
 production stack. A supported upgrade path is required for public exposure.
 
+The shared PHP 7.4 image installs the Joomla-relevant `curl`, `gd`, `intl`,
+`mbstring`, `mysqli`, `opcache`, `pdo_mysql`, and `zip` extensions. PHP's
+bundled core extensions provide the remaining Joomla requirements such as
+JSON, XML, SimpleXML, DOM, sessions, and zlib.
+
 Installing Joomla extensions through the Joomla UI is forbidden. Extension
 changes must be reviewed and delivered through code deployment. Keep PHP
 write access limited to the approved Joomla directories.
 
 ## Implementation status and open items
 
-This repository currently implements account/directory provisioning,
-permissions, ACLs, and optional backup extraction. It does not contain the
-Compose projects, Dockerfiles, reverse-proxy configuration, database setup,
-or deployment workflow described above.
+This repository implements account/directory provisioning, permissions,
+ACLs, optional backup extraction, Docker daemon setup for Ubuntu/Debian, a
+shared PHP-FPM image, and one isolated PHP-FPM container per site. It does not
+contain Compose projects, nginx containers or reverse-proxy configuration,
+database setup, or a deployment workflow.
 
 Still to decide or verify:
 
@@ -95,7 +106,6 @@ Still to decide or verify:
   database credentials it contains.
 - Verify Joomla 3.10 compatibility with the chosen PHP 7.4 image and required
   extensions, understanding both versions are unsupported.
-- Define and test actual container UID/GID and `group_add` configuration.
 - Verify nginx and PHP-FPM access using the real container identities.
 - Define database backup, restore, and credential-rotation procedures.
 - Before accepting backup archives from an untrusted source, replace or harden

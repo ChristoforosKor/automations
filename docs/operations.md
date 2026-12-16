@@ -7,7 +7,10 @@ appropriate administrative privileges on the intended site host.
 
 Required host tools include Bash, `useradd`, `usermod`, `id`, `mkdir`, `chown`,
 `chmod`, `find`, `tar`, and `setfacl`. Install the operating system's ACL
-package before provisioning. The script does not install host packages.
+package before provisioning. Docker setup installs the distribution's
+`docker.io` package when the Docker CLI or service is missing, then enables and
+starts the daemon. Automatic installation supports Ubuntu and Debian only; run
+`site.sh` as root (for example, with `sudo`).
 
 ## Provision a site
 
@@ -58,6 +61,23 @@ The service accounts are `example_app`, `example_site`, and `example_deploy`.
 The app account is added to the site account's supplementary group. The PHP
 container must separately receive the numeric site-group GID with Docker
 `group_add`; host supplementary groups are not inherited automatically.
+
+## Docker PHP-FPM
+
+After provisioning and permission setup, `site.sh` ensures Docker is running,
+builds the shared image from `docker/php74`, and starts a per-site PHP-FPM
+container. For `example.com`, the container is `example_php74` and its private
+Docker network is `example_private`. The container runs with the site app
+user's numeric UID/GID and the site group's numeric GID, has a read-only root
+filesystem, and mounts only `/srv/example/web` as writable content. PHP-FPM
+listens on port 9000 within the Docker network; the script does not publish
+that port on the host.
+
+The image includes `curl`, `gd`, `intl`, `mbstring`, `mysqli`, `opcache`,
+`pdo_mysql`, and `zip`. Joomla 3.10 and PHP 7.4 are unsupported legacy
+versions. This setup does not add nginx, MariaDB, TLS, or Compose projects;
+those must be configured separately. Re-running provisioning replaces the
+managed PHP container and briefly interrupts its service.
 
 The script applies ownership, modes, and ACLs as described in
 [`architecture.md`](architecture.md). `setfacl` errors are fatal.
