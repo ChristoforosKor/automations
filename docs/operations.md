@@ -79,6 +79,12 @@ versions. This setup does not add nginx, MariaDB, TLS, or Compose projects;
 those must be configured separately. Re-running provisioning replaces the
 managed PHP container and briefly interrupts its service.
 
+The PHP 7.4 image uses a fixed Debian Bullseye snapshot from 2026-08-31 because
+Bullseye is end-of-life and its live security mirror no longer serves
+consistent package versions. The snapshot keeps builds reproducible; it does
+not provide ongoing security updates. Build the image only in an environment
+that can resolve and reach `snapshot.debian.org`.
+
 The script applies ownership, modes, and ACLs as described in
 [`architecture.md`](architecture.md). `setfacl` errors are fatal.
 

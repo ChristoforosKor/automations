@@ -1,12 +1,11 @@
 FROM php:7.4.33-fpm-bullseye
 
 RUN set -eux; \
-    sed -i \
-        -e '/bullseye-updates/d' \
-        -e 's|deb.debian.org/debian-security|archive.debian.org/debian-security|g' \
-        -e 's|deb.debian.org/debian|archive.debian.org/debian|g' \
-        /etc/apt/sources.list; \
-    apt-get -o Acquire::Check-Valid-Until=false update; \
+    printf '%s\n' \
+        'deb [check-valid-until=no] https://snapshot.debian.org/archive/debian/20260831T235959Z bullseye main' \
+        'deb [check-valid-until=no] https://snapshot.debian.org/archive/debian-security/20260831T235959Z bullseye-security main' \
+        > /etc/apt/sources.list; \
+    apt-get -o APT::Update::Error-Mode=any update; \
     apt-get install --yes --no-install-recommends \
         libfreetype6-dev \
         libicu-dev \
