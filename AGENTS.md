@@ -51,8 +51,12 @@ commands; do not modify real `/srv` site data.
 - `bash/site.sh`: site account and directory provisioning entry point.
 - `bash/libs/`: sourced helpers for account creation, directory creation,
   archive extraction, and ownership/permissions/ACL setup.
+- `bash/libs/install-claude-cli.sh`: standalone (not sourced) installer for the
+  Claude Code CLI on a VM; not part of site provisioning.
 - `bash/docker/`: Docker daemon, shared PHP image, and per-site container
-  scripts orchestrated by `site.sh`.
+  scripts. Not currently called by `site.sh`.
+- `bash/runners/`: self-hosted runner startup. Not currently called by
+  `site.sh`.
 - `docker/php74/`: PHP 7.4-FPM image definition and Joomla PHP configuration.
 - `bash/tests/reset.sh`: destructive manual cleanup helper, not a safe test
   runner.
