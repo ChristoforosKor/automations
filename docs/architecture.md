@@ -131,5 +131,8 @@ Still to decide or verify:
   extensions, understanding both versions are unsupported.
 - Verify nginx and PHP-FPM access using the real container identities.
 - Define database backup, restore, and credential-rotation procedures.
-- Before accepting backup archives from an untrusted source, replace or harden
-  the current direct `tar` extraction behavior.
+- Backup archives are verified (mandatory detached GPG signature from a trusted key, member validation),
+  extracted into a root-only host quarantine directory, scanned with ClamAV and
+  only then moved into the web root. Runner containers are deliberately not
+  used for this: they hold provider credentials and deploy-user write access.
+  ClamAV detects known malware only; it does not make an archive trustworthy.

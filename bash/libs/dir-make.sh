@@ -13,3 +13,12 @@ create_directory () {
     mkdir -p "$path" || return 1
     echo "$path"
 }
+
+# Host-wide, root-only quarantine area for archive extraction and scanning.
+# Idempotent. Kept outside /srv/<site> so site permission changes never touch it.
+quarantineRoot="${QUARANTINE_ROOT:-/var/lib/automations/quarantine}"
+
+create_quarantine_root () {
+    install -d -m 700 -o root -g root "$quarantineRoot" || return 1
+    echo "$quarantineRoot"
+}

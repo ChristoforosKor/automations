@@ -15,7 +15,8 @@ package before provisioning. Run `site.sh` as root (for example, with `sudo`).
 2. Create the service users.
 3. Add the app user to the site user's group.
 4. Create `/srv/<site>` and `/srv/<site>/web`, then extract the old site's
-   backup archive into `web` if one is given.
+   backup archive into `web` if one is given (GPG signature check, member
+   validation, quarantine extraction and ClamAV scan first).
 5. Ensure Joomla's writable directories exist.
 6. Apply ownership, modes, and ACLs.
 
@@ -51,7 +52,7 @@ sudo bash bash/site.sh example.com
 Arguments:
 
 ```text
-bash/site.sh <domain> [skipExistingUser=0|1] [skipExistingDirectory=0|1] [tgzBackup]
+bash/site.sh <domain> [skipExistingUser=0|1] [skipExistingDirectory=0|1] [tgzBackup] [tgzSignature]
 ```
 
 - `domain` is required. The script removes the final dot-separated suffix,
@@ -64,8 +65,22 @@ bash/site.sh <domain> [skipExistingUser=0|1] [skipExistingDirectory=0|1] [tgzBac
 - `skipExistingDirectory` defaults to `0`. Set it to `1` to allow existing
   directories. This is useful to rerun provisioning and reapply permissions.
 - `tgzBackup` is optional. A bare filename is resolved under `/tmp`; a path
-  containing `/` is used as provided. Only use trusted archives: extraction
-  currently invokes `tar -xzf` without validating archive member paths.
+  containing `/` is used as provided.
+- `tgzSignature` is the detached GPG signature of the archive. It is
+  **required** whenever `tgzBackup` is given; it defaults to `<tgzBackup>.sig`.
+  It is verified with `gpgv` against the keyring `/etc/automations/trusted-keys.gpg`
+  (override with `TRUSTED_KEYRING`), which must be root-owned and not
+  group/world-writable and contain only the keys allowed to sign backups.
+  Create it with `gpg --export <keyid> > trusted-keys.gpg`; sign archives with
+  `gpg --detach-sign --output <archive>.sig <archive>`. The archive is rejected
+  on a bad or missing signature, on absolute or `..` member paths, and on any
+  member that is not a regular file or directory (symlinks, hardlinks,
+  devices). It is then extracted into a root-only quarantine directory
+  (`/var/lib/automations/quarantine`, override with `QUARANTINE_ROOT`; created
+  by `site.sh` in the directory-creation step), scanned
+  with `clamscan` (required; the run fails if it is missing or finds anything),
+  and only then copied into `web`. Mount the quarantine location
+  `noexec,nosuid,nodev` where possible.
 
 For example, to rerun setup and reapply permissions for an existing site:
 
