@@ -7,10 +7,27 @@ appropriate administrative privileges on the intended site host.
 
 Required host tools include Bash, `useradd`, `usermod`, `id`, `mkdir`, `chown`,
 `chmod`, `find`, `tar`, and `setfacl`. Install the operating system's ACL
-package before provisioning. Docker setup installs the distribution's
-`docker.io` package when the Docker CLI or service is missing, then enables and
-starts the daemon. Automatic installation supports Ubuntu and Debian only; run
-`site.sh` as root (for example, with `sudo`).
+package before provisioning. Run `site.sh` as root (for example, with `sudo`).
+
+`site.sh` currently runs these steps, in order:
+
+1. Check input (domain and flags) and derive the site prefix.
+2. Create the service users.
+3. Add the app user to the site user's group.
+4. Create `/srv/<site>` and `/srv/<site>/web`, then extract the old site's
+   backup archive into `web` if one is given.
+5. Ensure Joomla's writable directories exist.
+6. Apply ownership, modes, and ACLs.
+
+The Docker, PHP-FPM container, and self-hosted runner steps described below are
+not currently invoked by `site.sh`; their scripts remain in `bash/docker/` and
+`bash/runners/` until they are added back to the flow.
+
+## Docker installation
+
+`bash/docker/install-docker.sh` installs the distribution's `docker.io` package
+when the Docker CLI or service is missing, then enables and starts the daemon.
+Automatic installation supports Ubuntu and Debian only.
 
 If Docker installation finishes but the daemon check fails, inspect the service
 and its startup log:
@@ -75,9 +92,9 @@ container must separately receive the numeric site-group GID with Docker
 
 ## Docker PHP-FPM
 
-After provisioning and permission setup, `site.sh` ensures Docker is running,
-builds the shared image from `docker/php74`, and starts a per-site PHP-FPM
-container. For `example.com`, the container is `example_php74` and its private
+Not currently run by `site.sh`. When re-enabled, after provisioning and
+permission setup it ensures Docker is running, builds the shared image from
+`docker/php74`, and starts a per-site PHP-FPM container. For `example.com`, the container is `example_php74` and its private
 Docker network is `example_private`. The container runs with the site app
 user's numeric UID/GID and the site group's numeric GID, has a read-only root
 filesystem, and mounts only `/srv/example/web` as writable content. PHP-FPM
@@ -101,7 +118,7 @@ The script applies ownership, modes, and ACLs as described in
 
 ### Self-hosted runners
 
-Runner provisioning is optional. To enable one or both provider runners,
+Not currently run by `site.sh`. Runner provisioning is optional. To enable one or both provider runners,
 create a root-managed directory such as
 `/etc/automations/runners/example/` containing `app.conf` and the provider
 configuration files you want to enable. Files are trusted shell assignments;

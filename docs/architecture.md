@@ -116,7 +116,10 @@ write access limited to the approved Joomla directories.
 This repository implements account/directory provisioning, permissions,
 ACLs, optional backup extraction, Docker daemon setup for Ubuntu/Debian, a
 shared PHP-FPM image, one isolated PHP-FPM container per site, and optional
-GitHub/Bitbucket self-hosted runner containers. It does not contain Compose
+GitHub/Bitbucket self-hosted runner containers. `bash/site.sh` currently
+runs only account/directory provisioning, backup extraction, and permissions;
+the Docker, PHP-FPM container, and runner scripts exist but are not yet invoked
+by it. It does not contain Compose
 projects, nginx containers or reverse-proxy configuration, database setup, or
 provider workflow definitions.
 
