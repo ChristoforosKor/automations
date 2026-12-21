@@ -13,9 +13,10 @@ domain=$1
 skipExistingUser="${2:-0}"
 skipExistingDirectory="${3:-0}"
 tgzBackup="${4:-}"
+tgzSig="${5:-}"
 
 if [ -z "$domain" ]; then
-    echo "Usage: $0 sitename [skipExistingUser] [skipExistingDirectory] [tgzBackup]"
+    echo "Usage: $0 sitename [skipExistingUser] [skipExistingDirectory] [tgzBackup] [tgzSignature]"
     exit 1
 fi
 
@@ -28,6 +29,15 @@ case "$skipExistingDirectory" in
     *) echo "skipExistingDirectory must be 0 or 1 (got '$skipExistingDirectory')" >&2; exit 1 ;;
 esac
 
+
+if [ -n "$tgzBackup" ]; then
+    tgzResolved="$tgzBackup"
+    [[ "$tgzResolved" != */* ]] && tgzResolved="/tmp/${tgzResolved}"
+    if [ ! -f "${tgzSig:-${tgzResolved}.sig}" ]; then
+        echo "Signature file not found: ${tgzSig:-${tgzResolved}.sig} (a detached GPG signature is required)" >&2
+        exit 1
+    fi
+fi
 
 noTLD="${domain%.*}"
 normName="${noTLD//./_}"
@@ -81,11 +91,16 @@ if [ -z "$newWebDir" ] || [ ! -d "$newWebDir" ]; then
 fi
 echo "Created directory: $newDir"
 
+if ! quarantineDir=$(create_quarantine_root); then
+    echo "Failed to create quarantine directory" >&2
+    exit 1
+fi
+
 # ---- Step 4b: Old site files (extract backup, only if provided) ----
 
 if [ -n "$tgzBackup" ]; then
     echo "Start extraction $tgzBackup"
-    if ! extract_tgz "$tgzBackup" "$newWebDir"; then
+    if ! extract_tgz "$tgzBackup" "$newWebDir" "$tgzSig"; then
         echo "Extraction failed: $tgzBackup -> $newWebDir" >&2
         exit 1
     fi
