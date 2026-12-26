@@ -105,6 +105,94 @@ The app account is added to the site account's supplementary group. The PHP
 container must separately receive the numeric site-group GID with Docker
 `group_add`; host supplementary groups are not inherited automatically.
 
+## Ansible account and SSH directory
+
+`bash/create_user.sh` prepares a host for management by Ansible. It is
+standalone: `site.sh` does not call it, and it takes no arguments. Run it as
+root:
+
+```sh
+sudo bash bash/create_user.sh
+```
+
+The account name (`ansible`) and its public key are set at the top of the
+script; review the key before running it. The script:
+
+1. Creates the `ansible` user with a home directory and `/bin/bash`, unless the
+   account already exists.
+2. Creates the SSH directory and `authorized_keys` file with `create_ssh_dir`
+   if missing.
+3. Validates the configured public key and adds it to `authorized_keys` with
+   `add_ssh_keys` if it is not already there. Other keys are kept, so when rotating the key, remove the old one
+   manually.
+4. Installs `/etc/sudoers.d/ansible` (mode `0440`), granting passwordless sudo
+   for all commands. The content is checked with `visudo -cf` in a temporary
+   file first; if the check fails, any existing file is left unchanged.
+
+Resulting files, for the default home directory:
+
+| Path | Owner | Mode |
+| --- | --- | --- |
+| `/home/ansible/.ssh` | `ansible:ansible` | `0700` |
+| `/home/ansible/.ssh/authorized_keys` | `ansible:ansible` | `0600` |
+| `/etc/sudoers.d/ansible` | `root:root` | `0440` |
+
+### Add SSH public keys
+
+`bash/libs/ssh-keys-add.sh` appends public keys to a user's
+`authorized_keys`. Run it directly:
+
+```text
+bash/libs/ssh-keys-add.sh [-u username] <public-key | file>...
+```
+
+```sh
+# Current user, key given directly (quote it)
+bash bash/libs/ssh-keys-add.sh 'ssh-ed25519 AAAA... alice'
+# Another user, keys read from a file
+sudo bash bash/libs/ssh-keys-add.sh -u ansible /path/to/keys.pub
+```
+
+Or source it from another script and call `add_ssh_keys` with the same
+arguments. Scripts that need to add SSH keys should use this function rather
+than writing to `authorized_keys` themselves:
+
+```sh
+source "$SCRIPT_DIR/libs/ssh-keys-add.sh"
+add_ssh_keys -u "$user" "$key" || exit 1
+```
+
+It returns `2` for incorrect usage and `1` for other failures.
+
+- Keys and files can be mixed. Files hold one key per line; blank lines and
+  `#` comments are ignored. Lines with `authorized_keys` options, such as
+  `command="..."`, are rejected.
+- Without `-u`, the current user is used. Under `sudo` that is `root`, so pass
+  `-u` explicitly. Adding keys for another user requires root.
+- All keys are validated with `ssh-keygen` (required) before anything is
+  written. Keys already present are skipped, even if their comment differs.
+- `.ssh` and `authorized_keys` must already exist; otherwise it fails. It never
+  creates them or changes their ownership or modes. Create them first with
+  `create_ssh_dir`. Symbolic links are refused.
+
+### `create_ssh_dir` helper
+
+`bash/libs/ssh-dir-make.sh` is a library to be sourced, not executed.
+`create_ssh_dir <username>` must run as root, or as the user whose directory is
+being created:
+
+- The user and their home directory must already exist. The home directory is
+  read from the passwd database and the group is the user's primary group.
+- It creates `.ssh` and `.ssh/authorized_keys` if missing, then sets their
+  ownership and the modes shown above. Existing `authorized_keys` content is
+  preserved; the helper itself does not add keys.
+- It refuses to continue if either path is a symbolic link.
+- It prints the `.ssh` path on success. It returns `2` for incorrect arguments
+  and `1` for other failures, with errors on stderr.
+
+The site service accounts are created without home directories, so this helper
+is not used for them.
+
 ## Docker PHP-FPM
 
 Not currently run by `site.sh`. When re-enabled, after provisioning and

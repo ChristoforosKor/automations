@@ -24,8 +24,10 @@ requirements are in [`docs/operations.md`](docs/operations.md).
 - Treat site provisioning and permission changes as privileged operations.
   Never run `bash/tests/reset.sh` casually: it deletes `/srv/test` and calls
   `userdel` for test accounts.
-- Only use trusted backup archives with the current extractor. It calls
-  `tar -xzf` directly and does not validate archive paths.
+- Only use trusted backup archives. The extractor requires a valid detached GPG
+  signature, validates archive members, and scans the quarantined files with
+  ClamAV before copying them into the web root. Do not bypass or weaken these
+  checks; a clean scan does not make an archive trustworthy.
 - Joomla 3.10 and PHP 7.4 are legacy, unsupported versions. Do not describe the
   planned deployment as safely supported for public production use.
 - Do not add a writable directory or grant PHP-FPM broader write access unless
@@ -49,8 +51,14 @@ commands; do not modify real `/srv` site data.
 ## Repository map
 
 - `bash/site.sh`: site account and directory provisioning entry point.
+- `bash/create_user.sh`: standalone, privileged setup of the `ansible`
+  administration account (SSH key and passwordless sudo). Not called by
+  `site.sh`.
 - `bash/libs/`: sourced helpers for account creation, directory creation,
-  archive extraction, and ownership/permissions/ACL setup.
+  SSH directory setup, archive extraction, and ownership/permissions/ACL setup.
+- `bash/libs/ssh-keys-add.sh`: `add_ssh_keys` helper, sourced or run directly.
+  Use it whenever a script needs to add SSH public keys. It requires an existing
+  `authorized_keys` file; `ssh-dir-make.sh` creates one.
 - `bash/libs/install-claude-cli.sh`: standalone (not sourced) installer for the
   Claude Code CLI on a VM; not part of site provisioning.
 - `bash/docker/`: Docker daemon, shared PHP image, and per-site container

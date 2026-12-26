@@ -2,8 +2,6 @@
 # Library — do NOT put executable logic at top level.
 # Source it and call add_ssh_keys, or run it directly with the same arguments.
 
-source "$(dirname -- "${BASH_SOURCE[0]}")/ssh-dir-make.sh"
-
 _ssh_key_pattern='^(ssh-|ecdsa-|sk-)[^[:space:]]+[[:space:]]+[A-Za-z0-9+/]+=*([[:space:]]|$)'
 
 _ssh_keys_usage () {
@@ -12,6 +10,7 @@ Usage: add_ssh_keys [-u username] <public-key | file>...
 
 Each argument is a quoted public key or a file with one public key per line.
 Without -u, keys are added for the current user. Another user requires root.
+The user's .ssh/authorized_keys must already exist; it is never created.
 EOF
 }
 
@@ -76,6 +75,7 @@ _ssh_key_append () {
 # add_ssh_keys [-u username] <public-key | file>...
 # Appends public keys to the user's authorized_keys (default: current user).
 # Everything is validated first, so bad input changes nothing.
+# Fails if .ssh or authorized_keys is missing; create them with create_ssh_dir.
 add_ssh_keys () {
     local current_user target_user opt OPTARG OPTIND=1
     current_user="$(id -un)" || return 1
@@ -102,6 +102,28 @@ add_ssh_keys () {
         return 1
     fi
 
+    local home_dir ssh_dir keys_file
+    home_dir="$(getent passwd "$target_user" | cut -d: -f6)"
+    if [[ -z "$home_dir" ]]; then
+        echo "User $target_user does not exist or has no home directory" >&2
+        return 1
+    fi
+    ssh_dir="${home_dir}/.ssh"
+    keys_file="${ssh_dir}/authorized_keys"
+    # The user controls these paths; do not let root follow links out of the home.
+    if [[ -L "$ssh_dir" || -L "$keys_file" ]]; then
+        echo "Refusing to follow symbolic link in $ssh_dir" >&2
+        return 1
+    fi
+    if [[ ! -d "$ssh_dir" ]]; then
+        echo "SSH directory does not exist: $ssh_dir" >&2
+        return 1
+    fi
+    if [[ ! -f "$keys_file" ]]; then
+        echo "File does not exist: $keys_file" >&2
+        return 1
+    fi
+
     local arg position=0
     local keys=()
     for arg in "$@"; do
@@ -116,9 +138,7 @@ add_ssh_keys () {
         fi
     done
 
-    local ssh_dir keys_file key result added=0 present=0
-    ssh_dir="$(create_ssh_dir "$target_user")" || return 1
-    keys_file="$ssh_dir/authorized_keys"
+    local key result added=0 present=0
     for key in "${keys[@]}"; do
         result="$(_ssh_key_append "$keys_file" "$key")" || return 1
         if [[ "$result" == "added" ]]; then

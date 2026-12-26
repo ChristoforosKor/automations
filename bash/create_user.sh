@@ -3,11 +3,13 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/libs/ssh-dir-make.sh"
 source "$SCRIPT_DIR/libs/ssh-keys-add.sh"
 
 U=ansible
 KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAXAsw5weT4qWVIxSyIWKNuEldjfAfGemyzBBYAhvIch ansible'
 id "$U" >/dev/null 2>&1 || useradd -m -s /bin/bash "$U"
+create_ssh_dir "$U" >/dev/null
 add_ssh_keys -u "$U" "$KEY"
 
 # Validate before installing. sudo ignores names containing a dot, so the

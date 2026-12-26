@@ -36,6 +36,12 @@ supplementary `<site>_site` group. Docker does not automatically pass host
 supplementary group membership into a container, so the PHP-FPM service must
 also configure `group_add` with the numeric GID of `<site>_site`.
 
+Separately from the per-site identities, `bash/create_user.sh` creates a
+host-wide `ansible` administration account. It has a login shell, public-key
+SSH access, and passwordless sudo for all commands, so its private key is
+equivalent to root access on the host. It must not be used as a site, deploy,
+or runner identity.
+
 ## Joomla files and permissions
 
 The Joomla directory tree stays in its original layout under
@@ -113,7 +119,8 @@ write access limited to the approved Joomla directories.
 
 ## Implementation status and open items
 
-This repository implements account/directory provisioning, permissions,
+This repository implements account/directory provisioning, a standalone
+Ansible administration account script with SSH key setup, permissions,
 ACLs, optional backup extraction, Docker daemon setup for Ubuntu/Debian, a
 shared PHP-FPM image, one isolated PHP-FPM container per site, and optional
 GitHub/Bitbucket self-hosted runner containers. `bash/site.sh` currently
