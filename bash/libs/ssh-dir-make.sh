@@ -2,7 +2,7 @@
 # Library — do NOT put executable logic at top level.
 
 # Creates ~/.ssh and ~/.ssh/authorized_keys for an existing user.
-# Existing authorized_keys content is preserved. Must be run as root.
+# Existing authorized_keys content is preserved. Must be run as root, or by the user for their own account.
 create_ssh_dir () {
     if [[ $# -ne 1 || -z "$1" ]]; then
         echo "Usage: create_ssh_dir <username>" >&2
